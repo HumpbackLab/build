@@ -596,8 +596,7 @@ function build_tidesense_apps()
     echo "build_tidesense_apps requires defconfig sg2002_tidesense_arm64_sd" >&2
     return 1
   fi
-  export SCHUR_ROS_BACKEND=${SCHUR_ROS_BACKEND:-micro-ros}
-  export SCHUR_WITH_MICRO_ROS=ON
+  export SCHUR_ROS_BACKEND=${SCHUR_ROS_BACKEND:-native-dds}
   "$TOP_DIR/scripts/schurvins/build.sh" || return $?
   # The separate depth applications retain their own micro-ROS transport.
   if [[ "$SCHUR_ROS_BACKEND" != micro-ros ]]; then

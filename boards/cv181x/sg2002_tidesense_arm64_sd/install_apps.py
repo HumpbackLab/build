@@ -48,7 +48,7 @@ def packages_for_backend(backend):
     return packages
 
 
-def validate_apps(install_dir, backend="micro-ros"):
+def validate_apps(install_dir, backend="native-dds"):
     for package, files in packages_for_backend(backend).items():
         for name in files:
             path = install_dir / package / name
@@ -93,7 +93,7 @@ def validate_apps(install_dir, backend="micro-ros"):
             raise ValueError(f"Missing or invalid unified IMU matrix: {name}")
 
 
-def install_apps(install_dir, data_dir, rootfs_dir, backend="micro-ros"):
+def install_apps(install_dir, data_dir, rootfs_dir, backend="native-dds"):
     validate_apps(install_dir, backend)
     data_dir.mkdir(parents=True, exist_ok=True)
     for package in packages_for_backend(backend):
@@ -120,7 +120,7 @@ def install_apps(install_dir, data_dir, rootfs_dir, backend="micro-ros"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install-dir", type=Path, required=True)
-    parser.add_argument("--ros-backend", choices=tuple(VIO_PACKAGES), default="micro-ros")
+    parser.add_argument("--ros-backend", choices=tuple(VIO_PACKAGES), default="native-dds")
     args = parser.parse_args()
     install_dir = args.install_dir.resolve()
     install_apps(install_dir, install_dir / "data", install_dir / "rootfs", args.ros_backend)

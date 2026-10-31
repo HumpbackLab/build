@@ -40,7 +40,7 @@ class InstallTests(unittest.TestCase):
             for name in ("bin/schurvins_stereo", "run.sh", "schurvins.yaml")))
 
     def stage(self):
-        install_apps(self.root, self.root / "data", self.root / "rootfs")
+        install_apps(self.root, self.root / "data", self.root / "rootfs", "micro-ros")
 
     def test_packages_and_perf_installed_and_stale_files_removed(self):
         self.stage()
@@ -102,7 +102,7 @@ class InstallTests(unittest.TestCase):
     def test_native_package_selected_without_micro_package(self):
         target = self.native_package()
         shutil.rmtree(self.root / SCHUR_PACKAGE)
-        install_apps(self.root, self.root / "data", self.root / "rootfs", "native-dds")
+        install_apps(self.root, self.root / "data", self.root / "rootfs")
         self.assertTrue((self.root / "data" / target.name / "lib/librcl.so").is_file())
         self.assertFalse((self.root / "data" / SCHUR_PACKAGE).exists())
 
@@ -122,22 +122,22 @@ class InstallTests(unittest.TestCase):
 
 
 class BuildOrderTests(unittest.TestCase):
-    def test_application_build_forces_micro_ros_on_and_orders_dependencies(self):
+    def test_application_build_defaults_to_native_dds_and_orders_dependencies(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in ("schurvins", "dataset", "uvc", "depth", "vio-depth", "perf"):
+            for name in ("schurvins", "schurvins/micro_ros", "dataset", "uvc", "depth", "vio-depth", "perf"):
                 path = root / "scripts" / name / "build.sh"
-                path.parent.mkdir(parents=True)
-                path.write_text(f'#!/bin/sh\necho "{name}:$SCHUR_WITH_MICRO_ROS"\n')
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(f'#!/bin/sh\necho "{name}:$SCHUR_ROS_BACKEND"\n')
                 path.chmod(0o755)
             script = ('source build/envsetup_soc.sh >/dev/null\n'
                       f'TOP_DIR={temp}\nOUTPUT_DIR={temp}/install\n'
                       'PROJECT_FULLNAME=sg2002_tidesense_arm64_sd\n'
-                      'SCHUR_WITH_MICRO_ROS=OFF\n'
                       'python3() { echo install; }\nbuild_tidesense_apps\n')
             result = subprocess.run(["bash", "-c", script], cwd=REPO, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.splitlines(), ["schurvins:ON", "dataset:ON", "uvc:ON", "depth:ON", "vio-depth:ON", "perf:ON", "install"])
+            self.assertEqual(result.stdout.splitlines(), [f"{name}:native-dds" for name in
+                ("schurvins", "schurvins/micro_ros", "dataset", "uvc", "depth", "vio-depth", "perf")] + ["install"])
 
     def test_native_backend_forwarded_to_vio_and_image_installer(self):
         with tempfile.TemporaryDirectory() as temp:

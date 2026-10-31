@@ -16,7 +16,7 @@ build_all
 python3 build/boards/cv181x/sg2002_tidesense_arm64_sd/make_sdcard_image.py
 ```
 
-默认构建包含 SchurVINS（强制 `SCHUR_WITH_MICRO_ROS=ON`）、独立 dataset 录制程序、UVC、micro-ROS 双目深度及 perf。
+默认构建包含原生 ROS 2 DDS 版 SchurVINS、独立 dataset 录制程序、UVC、micro-ROS 双目深度及 perf。可用 `SCHUR_ROS_BACKEND=micro-ros` 显式选择旧版 VIO 通信后端。
 仅更新应用并重新制作整卡镜像，可在已有 SDK 构建产物的基础上执行：
 
 ```sh
@@ -26,7 +26,7 @@ build_tidesense_apps
 python3 build/boards/cv181x/sg2002_tidesense_arm64_sd/make_sdcard_image.py
 ```
 
-应用安装到 `/mnt/data/schurvins-gcc11-static-micro-ros/`、`/mnt/data/tidesense-dataset/`、
+应用安装到 `/mnt/data/schurvins-gcc11-native-dds/`、`/mnt/data/tidesense-dataset/`、
 `/mnt/data/tidesense-uvc/`、`/mnt/data/tidesense-depth/`
 和 `/mnt/data/perf/`；系统命令为 `/usr/bin/perf`。`build_tidesense_apps` 会更新
 `install/soc_sg2002_tidesense_arm64_sd/data/` 和 `rootfs/`，随后 `build_all` 将它们打包进分区和升级包。
