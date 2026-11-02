@@ -58,6 +58,7 @@ sync
 
 ## 引脚与外设
 
+- UART1：默认启用 U10 接口，`IIC0_SCL`（28 脚）复用为 TX，`IIC0_SDA`（29 脚）复用为 RX，Linux 设备为 `/dev/ttyS1`。U-Boot 设置引脚复用，设备树启用控制器；UART0 继续作为系统控制台。应用可用 `busybox stty -F /dev/ttyS1 115200 raw cs8 -parenb -cstopb -echo -crtscts clocal cread` 配置 115200、8N1，无流控。更新此配置需同时部署新的 `fip.bin` 和 `rawimages/boot.sd`。
 - SD0：TF 卡 4-bit 总线；不启用 1.8 V UHS。`SD0_CD` 接地，卡座的 `SD0_DET` 没有接入 SoC，因此设备树不使用 GPIO 卡检测，需始终插入启动卡。
 - 摄像头：I2C2 走 `PWR_GPIO1/2`，FSIN 走 `PWR_GPIO0`，两路 XSHUTDOWN 走 `PWR_WAKEUP0` 和 `PWR_BUTTON1`。
 - OV9281：CVITEK sensor adapter 已加入，默认双路为 640×400 RAW10 20fps（全视场子采样），保留 640×400/60fps、640×480/60fps 居中裁切和 1280×800/60fps 模式。上板结果与切换方法见 SDK 根目录 `scripts/ov9281/README.md`。编译启用 `CONFIG_SENSOR_OV_OV9281=y`。SDK sample 从 `/mnt/data/sensor_cfg.ini` 读取双目配置；本目录的 `sensor_cfg.ini` 由整卡镜像脚本写入 DATA 分区根目录，也可复制到已运行设备的 `/mnt/data/sensor_cfg.ini`。左侧 U4 的 7-bit I²C 地址为 `0x10`（配置写十进制 `16`），右侧 U12 为 `0x60`（十进制 `96`）。CVITEK 的 `lane_id` 顺序为 CLK/D0/D1/D2/D3：左侧 RX0 使用 `0,1,2,-1,-1`（2 lane），右侧 RX1 使用 `3,4,-1,-1,-1`（1 lane）。适配层按各路 RX 配置选择传感器输出 lane 数，详情见 [OV9281 双目配置核查](OV9281-lanes.md)；`hw_sync=1` 启用 OV9281 单帧快照触发，由 SC7U22 每 10 次 INT1 中断通过 PWR_GPIO0 触发两颗相机，标称 20Hz；无脉冲不出图。触发模式内部 VTS=910、驱动曝光上限 546 行，VIO/录制 helper 进一步限制到 500µs；自由运行的 20fps 模式仍为 VTS=2730。整卡镜像打包 `/mnt/data/ov9281-update/fsin.sh`，具体启动顺序和验证见 SDK 根目录 `scripts/ov9281/README.md`。
@@ -66,6 +67,28 @@ sync
 - IMU 调度：`/etc/init.d/S21imu_priority` 每次开机将 SC7U22 IRQ 线程设为 `SCHED_FIFO 95`、物理 SPI2 的工作线程设为 `SCHED_FIFO 94`，高于 ISP/VPSS 的 90。按线程名称和控制器物理路径定位，不固定 PID 或 Linux SPI 总线编号；运行该脚本的 `status` 可检查当前设置。完整 rootfs 构建及应用/整卡镜像打包均安装该脚本。
 - perf：已启用 A53 PMU 硬件计数器和采样支持；运行 SDK 根目录的 `scripts/perf/build.sh` 构建工具，详见 `scripts/perf/README.md`。更换此内核时须同时更新匹配的内核与厂商 `.ko` 模块。
 - 不配置 SPI NOR、SPI NAND、eMMC 或 MTD 闪存。Linux/U-Boot 的通用 SPI 控制器仍保留给 SPI2 IMU 总线。
+
+## UART1 更新与验证
+
+在已有内核构建产物的基础上，更新 U-Boot 引脚配置和 Linux 设备树：
+
+```sh
+source build/envsetup_soc.sh
+defconfig sg2002_tidesense_arm64_sd
+build_uboot
+pack_boot
+```
+
+将 `install/soc_sg2002_tidesense_arm64_sd/fip.bin` 和
+`install/soc_sg2002_tidesense_arm64_sd/rawimages/boot.sd` 更新到 SD 的 BOOT 分区根目录，
+重启后 `/dev/ttyS1` 自动注册。完整 `build_all` 也包含此配置。
+
+2026-11-02 已上板验证：重启后设备树 UART1 为 `okay`，引脚复用寄存器
+`0x03001070/0x03001074` 的功能值均为 1，无临时模块；COM3（CH340）与 `/dev/ttyS1`
+在 115200、8N1、无流控下发送并回传 4096 字节，两端校验均为零错误。
+本次复用原内核主体，仅重新打包设备树，原有内核和厂商模块继续匹配；CPU 保持 1 GHz。
+日志保存在工程根目录 `install/uart1-default/`，设备原启动文件备份在
+`/mnt/data/backup-uart1-default-20261102/`。
 
 ## 尚需按实物确认
 

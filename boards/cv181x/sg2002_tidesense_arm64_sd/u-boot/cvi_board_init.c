@@ -56,5 +56,9 @@ int cvi_board_init(void)
 	PINMUX_CONFIG(UART0_TX, UART0_TX);
 	PINMUX_CONFIG(UART0_RX, UART0_RX);
 
+	/* U10 UART1 header: the IIC0 pad pair is routed to UART1. */
+	PINMUX_CONFIG(IIC0_SCL, UART1_TX);
+	PINMUX_CONFIG(IIC0_SDA, UART1_RX);
+
 	return 0;
 }

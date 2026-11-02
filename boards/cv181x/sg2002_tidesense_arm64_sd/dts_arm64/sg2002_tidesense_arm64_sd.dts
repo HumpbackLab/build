@@ -22,6 +22,11 @@
 	max-frequency = <25000000>;
 };
 
+&uart1 {
+	/* U10: SOC_UART1_TX/RX on IIC0_SCL/SDA, muxed by U-Boot. */
+	status = "okay";
+};
+
 &i2c2 {
 	status = "okay";
 	scl-pinmux = <0x030010a8 0x6 0x0>;
