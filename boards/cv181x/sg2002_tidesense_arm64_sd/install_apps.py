@@ -115,6 +115,9 @@ def install_apps(install_dir, data_dir, rootfs_dir, backend="native-dds"):
     priority_init = init_dir / "S21imu_priority"
     shutil.copy2(Path(__file__).parent / "rootfs_script/S21imu_priority", priority_init)
     priority_init.chmod(0o755)
+    shadow = rootfs_dir / "etc/shadow"
+    shutil.copy2(Path(__file__).parents[4] / "ramdisk/rootfs/overlay/sg2002_tidesense_arm64_sd/etc/shadow", shadow)
+    shadow.chmod(0o600)
 
 
 def main():

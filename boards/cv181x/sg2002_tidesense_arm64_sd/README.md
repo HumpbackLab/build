@@ -42,6 +42,7 @@ micro-ROS 运行时通信仍默认关闭，需设置 Agent 地址后显式启用
 随包 `schurvins.yaml` 来自当前测试板的 640×400/20 Hz、曝光上限 0.5 ms 配置，使用原始 SI 单级 IMU 补偿；其它板卡需重新标定。
 
 镜像路径为 `install/soc_sg2002_tidesense_arm64_sd/tidesense-sdcard.img`。脚本按 `partition_sd.xml` 创建 MBR 和 BOOT/ROOTFS/DATA 三个分区：BOOT 是 FAT32，内含 `fip.bin` 和 `boot.sd`；ROOTFS 是 ext4，卷标为小写 `rootfs` 以匹配 initramfs 的挂载脚本；DATA 是 ext4，并在系统启动时挂载到 `/mnt/data`。
+新烧录设备通过 SSH 或串口登录时使用 `root:tidesense`。仅重新打包整卡镜像也会写入这一密码；已运行设备需更新根文件系统或重新烧录才会生效。
 
 首次启动会自动将 DATA 分区及 ext4 文件系统扩展至 SD 卡末尾，ROOTFS 保持 200 MiB。镜像生成时会自动构建所需的静态扩容工具（首次需要联网下载 e2fsprogs）；详见 SDK 根目录 `scripts/sd-grow/README.md`。
 

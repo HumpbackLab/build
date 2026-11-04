@@ -2,6 +2,7 @@
 """Check image application installation and SDK build ordering without compiling."""
 
 import hashlib
+import crypt
 import shutil
 import subprocess
 import tempfile
@@ -57,6 +58,16 @@ class InstallTests(unittest.TestCase):
                                  (self.root / "data" / package / name).read_bytes())
         self.assertEqual((self.root / "perf/perf").read_bytes(),
                          (self.root / "rootfs/usr/bin/perf").read_bytes())
+
+    def test_installs_root_password_for_repacked_image(self):
+        shadow = self.root / "rootfs/etc/shadow"
+        shadow.parent.mkdir(parents=True)
+        shadow.write_text("root:old-password-hash:18003:0:99999:7:::\n")
+        self.stage()
+        root_hash = shadow.read_text().splitlines()[0].split(":")[1]
+        self.assertEqual(crypt.crypt("tidesense", root_hash), root_hash)
+        self.assertNotEqual(crypt.crypt("cvitek", root_hash), root_hash)
+        self.assertEqual(shadow.stat().st_mode & 0o777, 0o600)
 
     def test_missing_recorder_fails_before_changing_data(self):
         (self.root / "tidesense-dataset/bin/tidesense_record").unlink()

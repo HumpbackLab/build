@@ -540,6 +540,9 @@ endif
 ifneq ("$(wildcard $(CUST_FOLDER_PATH))", "")
 	${Q}cp -r $(CUST_FOLDER_PATH)/* $(OUTPUT_DIR)/rootfs
 endif
+ifeq ($(PROJECT_FULLNAME),sg2002_tidesense_arm64_sd)
+	${Q}chmod 0600 $(OUTPUT_DIR)/rootfs/etc/shadow
+endif
 	$(call TARGET_PACKAGE_INSTALL_CMD)
 	${Q}${BUILD_PATH}/boards/default/rootfs_script/prepare_rootfs.sh $(OUTPUT_DIR)/rootfs
 	# Generate S10_automount
