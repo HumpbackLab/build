@@ -112,9 +112,10 @@ def install_apps(install_dir, data_dir, rootfs_dir, backend="native-dds"):
     shutil.copy2(install_dir / "perf/tips.txt", tips_dir / "tips.txt")
     init_dir = rootfs_dir / "etc/init.d"
     init_dir.mkdir(parents=True, exist_ok=True)
-    priority_init = init_dir / "S21imu_priority"
-    shutil.copy2(Path(__file__).parent / "rootfs_script/S21imu_priority", priority_init)
-    priority_init.chmod(0o755)
+    for name in ("S21imu_priority", "S99z_tidesense_startup"):
+        target = init_dir / name
+        shutil.copy2(Path(__file__).parent / "rootfs_script" / name, target)
+        target.chmod(0o755)
     shadow = rootfs_dir / "etc/shadow"
     shutil.copy2(Path(__file__).parents[4] / "ramdisk/rootfs/overlay/sg2002_tidesense_arm64_sd/etc/shadow", shadow)
     shadow.chmod(0o600)

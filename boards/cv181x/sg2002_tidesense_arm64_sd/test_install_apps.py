@@ -3,6 +3,7 @@
 
 import hashlib
 import crypt
+import json
 import shutil
 import subprocess
 import tempfile
@@ -58,6 +59,35 @@ class InstallTests(unittest.TestCase):
                                  (self.root / "data" / package / name).read_bytes())
         self.assertEqual((self.root / "perf/perf").read_bytes(),
                          (self.root / "rootfs/usr/bin/perf").read_bytes())
+        startup = self.root / "rootfs/etc/init.d/S99z_tidesense_startup"
+        self.assertEqual(startup.stat().st_mode & 0o777, 0o755)
+
+    def test_startup_defaults_and_four_sensor_sync_profiles(self):
+        self.stage()
+        data = self.root / "data"
+        run = self.root / "run"
+        source = self.root / "rootfs/etc/init.d/S99z_tidesense_startup"
+        startup = self.root / "startup"
+        startup.write_text(source.read_text().replace("/mnt/data/", f"{data}/").replace("/run/tidesense-", f"{run}/tidesense-"))
+        uvc = data / "tidesense-uvc/run.sh"
+        uvc.write_text('#!/bin/sh\nprintf "%s %s %s\\n" "$TIDESENSE_UVC_SENSOR_SYNC" "$1" "$2"\n')
+
+        def invoke(*args):
+            return subprocess.check_output(["sh", str(startup), *args], text=True).strip()
+
+        default = json.loads(invoke("settings"))
+        self.assertEqual(default, dict(program="uvc", uvc_profile="400p40", vio_output="pose", uvc_state="stopped"))
+        self.assertEqual(invoke("start"), "1 start 400p40")
+        for profile in ("800p60", "400p40", "480p180", "400p210"):
+            with self.subTest(profile=profile):
+                invoke("configure", "uvc", profile, "pose", "192.168.123.99", "192.168.123.2", "0")
+                self.assertEqual(invoke("start"), f"1 start {profile}")
+        invoke("configure", "none", "400p40", "pose_images", "192.168.123.99", "192.168.123.2", "0")
+        self.assertEqual(invoke("start"), "")
+        bad = subprocess.run(["sh", str(startup), "configure", "uvc", "bad", "pose",
+                              "192.168.123.99", "192.168.123.2", "0"], capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertEqual(json.loads(invoke("settings"))["program"], "none")
 
     def test_installs_root_password_for_repacked_image(self):
         shadow = self.root / "rootfs/etc/shadow"

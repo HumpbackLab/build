@@ -35,6 +35,20 @@ python3 build/boards/cv181x/sg2002_tidesense_arm64_sd/make_sdcard_image.py
 深度模式使用独立启动入口和同步相机所有权锁，micro-ROS 发布毫米深度与 CameraInfo，
 运行及电脑端接收方法见 [深度模式说明](../../../../scripts/depth/README.md)。
 
+## 开机启动
+
+在 TideConfigurator 的「开机设置」中选择 UVC、VIO 或 None。设置保存在设备的
+`/mnt/data/tide-configurator/startup.conf`，下次开机生效。默认启动单目 640×400 @40 fps
+的 UVC，也可选择 1280×800 @60 fps、640×480 @180 fps 或 640×400 @210 fps。
+四档均由右目输出 FSIN，左目跟随。
+
+VIO 可只发布位姿和跟踪状态，也可同时发布左右目未校正的 JPEG 图像。
+图像发布需要原生 DDS 构建。VIO 使用保存设置时的 SSH 链路地址和 TideConfigurator
+服务的 `ROS_DOMAIN_ID`，未设置域时使用 0。
+
+UVC 使用复合 USB 设备保留 RNDIS。使用相机预览、录制或 VIO 前，可在 TideConfigurator
+停止当前 UVC，等待 USB 网卡重新连接。该操作只影响本次运行。选择 None 时保留系统服务和 RNDIS。
+
 主机需要 ROS 2 开发环境、Python venv/PyYAML、Boost 1.74 头文件及
 perf 所需的 flex、bison、gettext 等工具；首次构建需要联网下载依赖。
 SchurVINS 的 `SCHUR_OPT_*` 优化默认值由其构建脚本决定（当前默认开启）；外层构建不设置这些开关。
