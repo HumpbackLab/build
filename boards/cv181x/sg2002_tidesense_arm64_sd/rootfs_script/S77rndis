@@ -1,0 +1,41 @@
+#!/bin/sh
+${CVI_SHOPTS}
+
+case "$1" in
+  start)
+    # dwc2.ko imports symbols exported by roles.ko when USB_ROLE_SWITCH=m.
+    if [ -f /mnt/system/ko/roles.ko ] && [ ! -d /sys/module/roles ]; then
+      insmod /mnt/system/ko/roles.ko || exit 1
+    fi
+    insmod /mnt/system/ko/dwc2.ko gadget_desc_dma=0 || exit 1
+    echo device > /proc/cviusb/otg_role
+    printf "Starting rndis: "
+    /etc/run_usb.sh probe rndis || exit 1
+    uvc=/mnt/data/tidesense-uvc/run.sh
+    startup=/etc/init.d/S99z_tidesense_startup
+    if [ -x "$uvc" ] && [ -x "$startup" ] && "$uvc" boot-capable >/dev/null 2>&1 &&
+       "$startup" settings | grep -Eq '"program":"uvc".*"uvc_profile":"400p50-ae(-lock)?"'; then
+      # S99user loads the camera drivers before S99z starts the selected mode.
+      # Bind the composite gadget once, after that initialization.
+      touch /run/tidesense-uvc-deferred
+      exit 0
+    fi
+    /etc/run_usb.sh start
+    ifconfig usb0 up
+    ifconfig usb0 192.168.123.99 netmask 255.255.255.0
+    [ $? = 0 ] && echo "OK" || echo "FAIL"
+  ;;
+  stop)
+    printf "Stopping rndis: "
+    /etc/run_usb.sh stop
+    echo "OK"
+    sleep 1
+  ;;
+  restart)
+    printf "Restarting rndis: "
+    /etc/run_usb.sh stop
+    sleep 1
+    /etc/run_usb.sh start
+    echo "OK"
+  ;;
+esac
