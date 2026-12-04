@@ -59,10 +59,11 @@ class InstallTests(unittest.TestCase):
                                  (self.root / "data" / package / name).read_bytes())
         self.assertEqual((self.root / "perf/perf").read_bytes(),
                          (self.root / "rootfs/usr/bin/perf").read_bytes())
-        startup = self.root / "rootfs/etc/init.d/S99z_tidesense_startup"
-        self.assertEqual(startup.stat().st_mode & 0o777, 0o755)
+        for name in ("S77rndis", "S99z_tidesense_startup"):
+            startup = self.root / "rootfs/etc/init.d" / name
+            self.assertEqual(startup.stat().st_mode & 0o777, 0o755)
 
-    def test_startup_defaults_and_four_sensor_sync_profiles(self):
+    def test_startup_defaults_and_sensor_sync_profiles(self):
         self.stage()
         data = self.root / "data"
         run = self.root / "run"
@@ -78,10 +79,12 @@ class InstallTests(unittest.TestCase):
         default = json.loads(invoke("settings"))
         self.assertEqual(default, dict(program="uvc", uvc_profile="400p40", vio_output="pose", uvc_state="stopped"))
         self.assertEqual(invoke("start"), "1 start 400p40")
-        for profile in ("800p60", "400p40", "480p180", "400p210"):
+        for profile in ("800p60", "400p40", "480p180", "400p210", "400p50-ae", "400p50-ae-lock"):
             with self.subTest(profile=profile):
                 invoke("configure", "uvc", profile, "pose", "192.168.123.99", "192.168.123.2", "0")
                 self.assertEqual(invoke("start"), f"1 start {profile}")
+        invoke("configure", "uvc", "400p50-lock", "pose", "192.168.123.99", "192.168.123.2", "0")
+        self.assertEqual(invoke("start"), "1 start 400p50-ae")
         invoke("configure", "none", "400p40", "pose_images", "192.168.123.99", "192.168.123.2", "0")
         self.assertEqual(invoke("start"), "")
         bad = subprocess.run(["sh", str(startup), "configure", "uvc", "bad", "pose",

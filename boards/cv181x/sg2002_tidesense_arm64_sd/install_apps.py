@@ -112,7 +112,7 @@ def install_apps(install_dir, data_dir, rootfs_dir, backend="native-dds"):
     shutil.copy2(install_dir / "perf/tips.txt", tips_dir / "tips.txt")
     init_dir = rootfs_dir / "etc/init.d"
     init_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("S21imu_priority", "S99z_tidesense_startup"):
+    for name in ("S21imu_priority", "S77rndis", "S99z_tidesense_startup"):
         target = init_dir / name
         shutil.copy2(Path(__file__).parent / "rootfs_script" / name, target)
         target.chmod(0o755)

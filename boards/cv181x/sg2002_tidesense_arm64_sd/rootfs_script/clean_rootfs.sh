@@ -18,13 +18,7 @@ du -sh $SYSTEM_DIR/* |sort -rh
 rm -rf $SYSTEM_DIR/etc/init.d/S23ntp
 rm -rf $SYSTEM_DIR/bin/ntpd
 
-RNDIS_INIT=$SYSTEM_DIR/etc/init.d/S77rndis
-if [ ! -f "$RNDIS_INIT" ]; then
-	echo "Missing RNDIS init script: $RNDIS_INIT"
-	exit 1
-fi
-sed -i 's/ifconfig usb0 169\.254\.250\.73/ifconfig usb0 192.168.123.99 netmask 255.255.255.0/' "$RNDIS_INIT"
-sed -i 's@insmod /mnt/system/ko/dwc2.ko.*@insmod /mnt/system/ko/dwc2.ko gadget_desc_dma=0 || exit 1@' "$RNDIS_INIT"
+install -m 0755 "$SCRIPT_DIR/S77rndis" "$SYSTEM_DIR/etc/init.d/S77rndis" || exit 1
 
 # Match Windows' inbox RNDIS6 driver in both RNDIS-only and UVC+RNDIS modes.
 USB_SCRIPT="$SYSTEM_DIR/etc/run_usb.sh"

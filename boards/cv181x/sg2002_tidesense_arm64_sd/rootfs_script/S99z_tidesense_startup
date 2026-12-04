@@ -12,8 +12,9 @@ vio=/mnt/data/schurvins-gcc11-native-dds
 fail() { echo "TideSense startup: $*" >&2; exit 1; }
 
 validate() {
+ [ "$uvc_profile" != 400p50-lock ] || uvc_profile=400p50-ae
  case "$program" in uvc|vio|none) ;; *) fail "invalid startup program" ;; esac
- case "$uvc_profile" in 800p60|400p40|480p180|400p210) ;; *) fail "invalid UVC profile" ;; esac
+ case "$uvc_profile" in 800p60|400p40|480p180|400p210|400p50-ae|400p50-ae-lock) ;; *) fail "invalid UVC profile" ;; esac
  case "$vio_output" in pose|pose_images) ;; *) fail "invalid VIO output" ;; esac
  for address in "$device" "$peer"; do
   case "$address" in ''|*[!0-9A-Fa-f.:]*) fail "invalid DDS address" ;; esac
