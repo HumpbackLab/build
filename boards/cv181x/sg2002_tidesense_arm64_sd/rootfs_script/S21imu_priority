@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run before camera applications; SC7U22 and SPI2 are built-in drivers.
+# Run before camera applications; the IMU driver and SPI2 are built in.
 set -eu
 
 case "${1:-start}" in
@@ -24,8 +24,8 @@ spi_pid=
 for task in /proc/[0-9]*; do
     name=$(cat "$task/comm" 2>/dev/null) || continue
     case "$name" in
-        irq/*-sc7u22)
-            [ -z "$imu_pid" ] || fail "multiple SC7U22 IRQ threads"
+        irq/*-sc7u22|irq/*-lsm6dso)
+            [ -z "$imu_pid" ] || fail "multiple IMU IRQ threads"
             imu_pid=${task##*/}
             ;;
         "$spi_name")
@@ -34,7 +34,7 @@ for task in /proc/[0-9]*; do
             ;;
     esac
 done
-[ -n "$imu_pid" ] || fail "SC7U22 IRQ thread missing"
+[ -n "$imu_pid" ] || fail "IMU IRQ thread missing"
 [ -n "$spi_pid" ] || fail "SPI2 worker thread missing"
 
 if [ "${1:-start}" != status ]; then
