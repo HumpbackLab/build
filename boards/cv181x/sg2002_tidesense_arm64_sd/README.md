@@ -40,6 +40,7 @@ python3 build/boards/cv181x/sg2002_tidesense_arm64_sd/make_sdcard_image.py
 在 TideConfigurator 的「开机设置」中选择 UVC、VIO 或 None。设置保存在设备的
 `/mnt/data/tide-configurator/startup.conf`，下次开机生效。默认启动单目 640×400 @40 fps
 的 UVC，也可选择 1280×800 @60 fps、640×480 @180 fps 或 640×400 @210 fps。
+新增双目模拟事件开机选项，支持保存并自动启动 50 fps（`events50`）或 210 fps（`events210`）档位。
 四档均由右目输出 FSIN，左目跟随。
 
 VIO 可只发布位姿和跟踪状态，也可同时发布左右目未校正的 JPEG 图像。
