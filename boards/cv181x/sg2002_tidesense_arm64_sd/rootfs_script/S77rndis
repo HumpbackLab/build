@@ -14,7 +14,7 @@ case "$1" in
     uvc=/mnt/data/tidesense-uvc/run.sh
     startup=/etc/init.d/S99z_tidesense_startup
     if [ -x "$uvc" ] && [ -x "$startup" ] && "$uvc" boot-capable >/dev/null 2>&1 &&
-       "$startup" settings | grep -Eq '"program":"uvc".*"uvc_profile":"400p50-ae(-lock)?"'; then
+       "$startup" settings | grep -Eq '"program":"uvc".*"uvc_profile":"(400p50-ae(-lock)?|events50|events210)"'; then
       # S99user loads the camera drivers before S99z starts the selected mode.
       # Bind the composite gadget once, after that initialization.
       touch /run/tidesense-uvc-deferred
