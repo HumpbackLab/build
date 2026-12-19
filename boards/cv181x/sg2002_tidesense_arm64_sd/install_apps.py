@@ -107,6 +107,9 @@ def install_apps(install_dir, data_dir, rootfs_dir, backend="native-dds"):
     binary_dir = rootfs_dir / "usr/bin"
     binary_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(install_dir / "perf/perf", binary_dir / "perf")
+    launcher = binary_dir / "start-vio.sh"
+    shutil.copy2(Path(__file__).parent / "rootfs_script/start-vio.sh", launcher)
+    launcher.chmod(0o755)
     tips_dir = rootfs_dir / "usr/share/doc/perf-tip"
     tips_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(install_dir / "perf/tips.txt", tips_dir / "tips.txt")

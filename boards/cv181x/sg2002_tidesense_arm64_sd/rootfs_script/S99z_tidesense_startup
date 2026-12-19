@@ -5,7 +5,7 @@ export PATH
 
 settings_dir=/mnt/data/tide-configurator
 settings=$settings_dir/startup.conf
-run_dir=/run/tidesense-startup
+pidfile=/run/tide-configurator-vio.pid
 uvc=/mnt/data/tidesense-uvc/run.sh
 vio=/mnt/data/schurvins-gcc11-native-dds
 
@@ -15,7 +15,14 @@ validate() {
  [ "$uvc_profile" != 400p50-lock ] || uvc_profile=400p50-ae
  case "$program" in uvc|vio|none) ;; *) fail "invalid startup program" ;; esac
  case "$uvc_profile" in 800p60|400p40|480p180|400p210|400p50-ae|400p50-ae-lock) ;; *) fail "invalid UVC profile" ;; esac
- case "$vio_output" in pose|pose_images) ;; *) fail "invalid VIO output" ;; esac
+ case "$vio_output" in off|pose|pose_images) ;; *) fail "invalid VIO output" ;; esac
+ case "$jpeg_quality" in ''|*[!0-9]*|0|0*|50|???*) fail "invalid JPEG quality" ;; esac
+ case "$mavlink" in
+  *'
+'*) fail "invalid multiline MAVLink settings" ;;
+  ''|'{'*'}') ;;
+  *) fail "invalid MAVLink settings" ;;
+ esac
  for address in "$device" "$peer"; do
   case "$address" in ''|*[!0-9A-Fa-f.:]*) fail "invalid DDS address" ;; esac
  done
@@ -27,6 +34,8 @@ read_settings() {
  program=uvc
  uvc_profile=400p40
  vio_output=pose
+ jpeg_quality=49
+ mavlink=
  device=192.168.123.99
  peer=192.168.123.2
  domain=0
@@ -36,6 +45,8 @@ read_settings() {
     program) program=$value ;;
     uvc_profile) uvc_profile=$value ;;
     vio_output) vio_output=$value ;;
+    jpeg_quality) jpeg_quality=$value ;;
+    mavlink) mavlink=$value ;;
     device) device=$value ;;
     peer) peer=$value ;;
     domain) domain=$value ;;
@@ -55,26 +66,32 @@ uvc_state() {
 }
 
 show_settings() {
- printf '{"program":"%s","uvc_profile":"%s","vio_output":"%s","uvc_state":"%s"}\n' \
+ printf '{"program":"%s","uvc_profile":"%s","vio_output":"%s","uvc_state":"%s"' \
   "$program" "$uvc_profile" "$vio_output" "$(uvc_state)"
+ if [ "$jpeg_quality" != 49 ]; then printf ',"jpeg_quality":%s' "$jpeg_quality"; fi
+ if [ -n "$mavlink" ]; then printf ',"mavlink":%s' "$mavlink"; fi
+ printf '}\n'
 }
 
 save_settings() {
- [ "$#" -eq 6 ] || fail "configure requires PROGRAM PROFILE OUTPUT DEVICE PEER DOMAIN"
- program=$1 uvc_profile=$2 vio_output=$3 device=$4 peer=$5 domain=$6
  validate
+ if [ -n "$mavlink" ] && { [ "$program" = vio ] || [ "$1" = configure-vio ]; }; then
+  "$vio/run.sh" --help 2>&1 | grep -q SCHUR_MAVLINK_CONFIG || fail "请先部署支持串口 MAVLink 的 SchurVINS"
+ fi
  mkdir -p "$settings_dir"
  temporary=$(mktemp "$settings_dir/.startup.conf.XXXXXX")
  trap 'rm -f "$temporary"' EXIT
  printf 'program=%s\nuvc_profile=%s\nvio_output=%s\ndevice=%s\npeer=%s\ndomain=%s\n' \
   "$program" "$uvc_profile" "$vio_output" "$device" "$peer" "$domain" > "$temporary"
+ if [ "$jpeg_quality" != 49 ]; then printf 'jpeg_quality=%s\n' "$jpeg_quality" >> "$temporary"; fi
+ if [ -n "$mavlink" ]; then printf 'mavlink=%s\n' "$mavlink" >> "$temporary"; fi
  mv -f "$temporary" "$settings"
  show_settings
 }
 
 vio_running() {
- [ -f "$run_dir/vio.pid" ] || return 1
- read -r vio_pid < "$run_dir/vio.pid"
+ [ -f "$pidfile" ] || return 1
+ read -r vio_pid < "$pidfile"
  case "$vio_pid" in ''|*[!0-9]*) return 1 ;; esac
  [ -r "/proc/$vio_pid/cmdline" ] || return 1
  command_line=$(tr '\000' ' ' < "/proc/$vio_pid/cmdline")
@@ -84,37 +101,33 @@ vio_running() {
 start_vio() {
  if vio_running; then return 0; fi
  [ "$(uvc_state)" = stopped ] || fail "stop UVC before starting VIO"
- mkdir -p "$run_dir" "$settings_dir/vio"
- SCHUR_ROS=1 SCHUR_PREDICTION=0 ROS_DOMAIN_ID=$domain
- export SCHUR_ROS SCHUR_PREDICTION ROS_DOMAIN_ID
- unset SCHUR_JPEG_QUALITY
- if [ -x "$vio/run.sh" ]; then
-  sed -e "s/192\.168\.123\.99/$device/g" -e "s/192\.168\.123\.2\"/$peer\"/g" \
-   "$vio/cyclonedds.xml" > "$run_dir/cyclonedds.xml"
-  CYCLONEDDS_URI=file://$run_dir/cyclonedds.xml
-  export CYCLONEDDS_URI
-  if [ "$vio_output" = pose_images ]; then export SCHUR_JPEG_QUALITY=49; fi
- else
-  vio=/mnt/data/schurvins-gcc11-static-micro-ros
-  [ -x "$vio/run.sh" ] || fail "install SchurVINS with ROS support"
-  [ "$vio_output" = pose ] || fail "stereo image publishing requires native DDS"
-  SCHUR_MICRO_ROS_AGENT=$peer SCHUR_MICRO_ROS_DOMAIN=$domain
-  export SCHUR_MICRO_ROS_AGENT SCHUR_MICRO_ROS_DOMAIN
- fi
- [ -f "$vio/schurvins.yaml" ] || fail "VIO calibration is missing"
- nohup "$vio/run.sh" --vio "$vio/schurvins.yaml" auto /dev/null 0 \
-  </dev/null >"$settings_dir/vio/vio.log" 2>&1 &
- printf '%s\n' "$!" > "$run_dir/vio.pid"
+ exec /usr/bin/start-vio.sh "$1" "$vio_output" "$device" "$peer" "$domain" "$jpeg_quality" "$mavlink"
 }
 
 case "${1:-settings}" in
  settings) read_settings; show_settings ;;
- configure) shift; save_settings "$@" ;;
+ configure)
+  read_settings
+  case "$#" in
+   3) program=$2 uvc_profile=$3 ;;
+   # Older configurators saved the program and VIO options together.
+   7|8) program=$2 uvc_profile=$3 vio_output=$4 device=$5 peer=$6 domain=$7 mavlink=${8:-} jpeg_quality=49 ;;
+   *) fail "configure requires PROGRAM PROFILE" ;;
+  esac
+  save_settings configure
+  ;;
+ configure-vio)
+  [ "$#" -eq 7 ] || fail "configure-vio requires OUTPUT DEVICE PEER DOMAIN QUALITY MAVLINK"
+  read_settings
+  vio_output=$2 device=$3 peer=$4 domain=$5 jpeg_quality=$6 mavlink=$7
+  save_settings configure-vio
+  ;;
+ start-vio) read_settings; start_vio manual ;;
  start)
   read_settings
   case "$program" in
    uvc) export TIDESENSE_UVC_SENSOR_SYNC=1; exec "$uvc" start "$uvc_profile" ;;
-   vio) start_vio ;;
+   vio) start_vio boot ;;
    none) ;;
   esac
   ;;
@@ -128,5 +141,5 @@ case "${1:-settings}" in
   if vio_running; then kill -INT "$vio_pid"; fi
   if [ "$(uvc_state)" = active ]; then exec "$uvc" stop; fi
   ;;
- *) fail "usage: $0 {start|stop|settings|configure|stop-uvc}" ;;
+ *) fail "usage: $0 {start|stop|settings|configure|configure-vio|start-vio|stop-uvc}" ;;
 esac
