@@ -62,6 +62,8 @@ class InstallTests(unittest.TestCase):
         for name in ("S77rndis", "S99z_tidesense_startup"):
             startup = self.root / "rootfs/etc/init.d" / name
             self.assertEqual(startup.stat().st_mode & 0o777, 0o755)
+        launcher = self.root / "rootfs/usr/bin/start-vio.sh"
+        self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
 
     def test_startup_defaults_and_sensor_sync_profiles(self):
         self.stage()
