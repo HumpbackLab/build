@@ -5,6 +5,7 @@ import signal
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 
 class VioOutputsTest(unittest.TestCase):
@@ -15,12 +16,14 @@ class VioOutputsTest(unittest.TestCase):
         sources = Path(__file__).parent / "rootfs_script"
         self.startup = root / "S99z_tidesense_startup"
         (root / "printk").write_text("3\n")
+        (root / "igmp").touch()
         for name in (self.startup.name, "start-vio.sh"):
             script = root / name
             script.write_text((sources / name).read_text()
                               .replace("/mnt/data/", f"{root}/data/")
                               .replace("/run/tide", f"{root}/tide")
                               .replace("/proc/sys/kernel/printk", f"{root}/printk")
+                              .replace("/proc/net/igmp", f"{root}/igmp")
                               .replace("/usr/bin/start-vio.sh", f"{root}/start-vio.sh"))
             script.chmod(0o755)
         vio = root / "data/schurvins-gcc11-native-dds"
@@ -43,12 +46,12 @@ sleep 15
         self.directory = root / "data/tide-configurator"
         self.directory.mkdir()
 
-    def command(self, *args):
+    def command(self, *args, **env):
         return subprocess.check_output([self.startup, *args], text=True, stderr=subprocess.PIPE,
-                                       env={"PATH": "/bin:/usr/bin"}, timeout=8)
+                                       env={"PATH": "/bin:/usr/bin", **env}, timeout=8)
 
-    def launch(self, action):
-        result = self.command(action)
+    def launch(self, action, **environment):
+        result = self.command(action, **environment)
         pid = int(result.split()[1])
         try:
             env, config, poses = (self.directory / "vio/vio.log").read_text().splitlines()
@@ -77,9 +80,28 @@ sleep 15
                     self.assertEqual(self.launch("start"), manual)
                     self.assertEqual(standalone.read_text(), "enabled: true\n")
 
+    def test_usb_discovery_ignores_saved_addresses_on_both_starts(self):
+        self.command("configure", "vio", "400p40", "pose", "192.168.42.99", "192.168.42.5", "7")
+        path = self.directory / "vio/cyclonedds.xml"
+        for action in ("start-vio", "start"):
+            self.launch(action)
+            xml = ElementTree.parse(path)
+            self.assertEqual(xml.find(".//NetworkInterface").attrib, {"name": "usb0"})
+            self.assertEqual(xml.findtext(".//AllowMulticast"), "spdp")
+            self.assertEqual(xml.findtext(".//DontRoute"), "true")
+            self.assertIsNone(xml.find(".//Peers"))
+            path.unlink()
+        self.assertEqual(self.launch("start-vio", CYCLONEDDS_URI="file:///custom.xml")[0], "1 0 dds")
+        self.assertFalse(path.exists())
+
     def test_legacy_config_and_invalid_updates(self):
+        (self.root / "igmp").unlink()
         self.command("configure", "vio", "400p40", "pose_images", "192.168.123.99", "192.168.123.2", "0")
         self.assertEqual(self.launch("start-vio"), ("1 49 dds", "enabled: false"))
+        xml = ElementTree.parse(self.directory / "vio/cyclonedds.xml")
+        self.assertEqual(xml.findtext(".//AllowMulticast"), "false")
+        self.assertEqual(xml.findtext(".//DontRoute"), "false")
+        self.assertEqual(xml.find(".//Peer").get("Address"), "192.168.123.2")
         self.runner.write_text("#!/bin/sh\nexit 0\n")
         before = self.command("settings")
         for quality, config in (("49", '{"enabled":true}'), ("50", "")):

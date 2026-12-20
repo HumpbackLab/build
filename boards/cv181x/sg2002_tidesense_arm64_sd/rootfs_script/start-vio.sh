@@ -82,22 +82,33 @@ mkdir -p "$output"
 SCHUR_MAVLINK_CONFIG=/run/tide-configurator-mavlink.yaml
 export SCHUR_MAVLINK_CONFIG
 printf '%s\n' "${TIDE_VIO_MAVLINK:-enabled: false}" > "$SCHUR_MAVLINK_CONFIG"
-if [ "$SCHUR_ROS" = 1 ] && [ -z "${SCHUR_MICRO_ROS_AGENT:-}" ]; then
-  # Use unicast discovery on the SSH link: this board's kernel cannot join IPv4
-  # multicast groups, and host DDS may otherwise select a VPN/container interface.
-  case "$device_address$host_address" in
-    *[!0-9a-fA-F.:]*) echo 'Invalid DDS address' >&2; exit 1 ;;
-  esac
+if [ "$SCHUR_ROS" = 1 ] && [ -z "${SCHUR_MICRO_ROS_AGENT:-}" ] && [ -z "${CYCLONEDDS_URI:-}" ]; then
+  # Only discovery uses multicast. A different USB host can subscribe after boot.
+  if [ -r /proc/net/igmp ]; then
+    interface='name="usb0"'
+    multicast=spdp
+    # Fast DDS may advertise unrelated VPN and LAN addresses alongside USB.
+    dont_route=true
+    peers=
+  else
+    # Older TideSense kernels lack CONFIG_IP_MULTICAST.
+    case "$device_address$host_address" in
+      *[!0-9a-fA-F.:]*) echo 'Invalid DDS address' >&2; exit 1 ;;
+    esac
+    interface="address=\"$device_address\""
+    multicast=false
+    dont_route=false
+    peers="<Peers><Peer Address=\"$host_address\"/></Peers>"
+  fi
   cat >"$output/cyclonedds.xml" <<EOF
 <CycloneDDS><Domain>
   <General>
-    <Interfaces><NetworkInterface address="$device_address"/></Interfaces>
-    <AllowMulticast>false</AllowMulticast>
+    <Interfaces><NetworkInterface $interface/></Interfaces>
+    <AllowMulticast>$multicast</AllowMulticast>
+    <DontRoute>$dont_route</DontRoute>
     <MaxMessageSize>1400B</MaxMessageSize><FragmentSize>1200B</FragmentSize>
   </General>
-  <Discovery><ParticipantIndex>auto</ParticipantIndex>
-    <Peers><Peer Address="$host_address"/></Peers>
-  </Discovery>
+  <Discovery><ParticipantIndex>auto</ParticipantIndex>$peers</Discovery>
 </Domain></CycloneDDS>
 EOF
   CYCLONEDDS_URI=file://$output/cyclonedds.xml; export CYCLONEDDS_URI
