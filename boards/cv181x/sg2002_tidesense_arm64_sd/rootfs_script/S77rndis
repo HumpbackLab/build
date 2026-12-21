@@ -13,12 +13,17 @@ case "$1" in
     /etc/run_usb.sh probe rndis || exit 1
     uvc=/mnt/data/tidesense-uvc/run.sh
     startup=/etc/init.d/S99z_tidesense_startup
-    if [ -x "$uvc" ] && [ -x "$startup" ] && "$uvc" boot-capable >/dev/null 2>&1 &&
-       "$startup" settings | grep -Eq '"program":"uvc".*"uvc_profile":"400p50-ae(-lock)?"'; then
-      # S99user loads the camera drivers before S99z starts the selected mode.
-      # Bind the composite gadget once, after that initialization.
-      touch /run/tidesense-uvc-deferred
-      exit 0
+    if [ -x "$uvc" ] && [ -x "$startup" ]; then
+      # Leave RNDIS available if the installed app cannot start this profile.
+      profile=$("$startup" settings | sed -n 's/.*"program":"uvc".*"uvc_profile":"\([^"]*\)".*/\1/p')
+      case "$profile" in
+        400p50-ae|400p50-ae-lock|events50|events210)
+          if "$uvc" boot-capable "$profile" >/dev/null 2>&1 &&
+             touch /run/tidesense-uvc-deferred; then
+            exit 0
+          fi
+          ;;
+      esac
     fi
     /etc/run_usb.sh start
     ifconfig usb0 up

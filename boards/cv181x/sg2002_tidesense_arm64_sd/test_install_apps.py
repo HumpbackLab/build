@@ -65,6 +65,31 @@ class InstallTests(unittest.TestCase):
         launcher = self.root / "rootfs/usr/bin/start-vio.sh"
         self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
 
+    def test_defer_rndis_for_uvc_event_profiles(self):
+        self.stage()
+        script = (self.root / "rootfs/etc/init.d/S77rndis").read_text()
+        # Exercise the installed decision without loading modules or touching USB.
+        decision = script[script.index('if [ -x "$uvc" ]'):script.index("    /etc/run_usb.sh start")]
+        marker = self.root / "deferred"
+        decision = decision.replace("/run/tidesense-uvc-deferred", str(marker))
+        uvc = self.root / "data/tidesense-uvc/run.sh"
+        uvc.write_text('#!/bin/sh\n[ "$1" = boot-capable ] && [ "$2" = "$expected" ]\n')
+        startup = self.root / "settings"
+        for program, profile, deferred in (("uvc", "events50", True), ("uvc", "events210", True),
+                                            ("uvc", "400p50-ae-lock", True), ("uvc", "400p210", False),
+                                            ("none", "events210", False)):
+            with self.subTest(program=program, profile=profile):
+                marker.unlink(missing_ok=True)
+                payload = json.dumps(dict(program=program, uvc_profile=profile), separators=(",", ":"))
+                startup.write_text(f"#!/bin/sh\necho '{payload}'\n")
+                startup.chmod(0o755)
+                args = ["sh", "-c", 'uvc=$1; startup=$2; ' + decision, "sh", uvc, startup]
+                subprocess.run(args, check=True, env={"expected": profile})
+                self.assertEqual(marker.exists(), deferred)
+                marker.unlink(missing_ok=True)
+                subprocess.run(args, check=True, env={"expected": "unsupported"})
+                self.assertFalse(marker.exists())
+
     def test_startup_defaults_and_sensor_sync_profiles(self):
         self.stage()
         data = self.root / "data"
@@ -81,9 +106,11 @@ class InstallTests(unittest.TestCase):
         default = json.loads(invoke("settings"))
         self.assertEqual(default, dict(program="uvc", uvc_profile="400p40", vio_output="pose", uvc_state="stopped"))
         self.assertEqual(invoke("start"), "1 start 400p40")
-        for profile in ("800p60", "400p40", "480p180", "400p210", "400p50-ae", "400p50-ae-lock"):
+        for profile in ("800p60", "400p40", "480p180", "400p210", "events50", "events210",
+                        "400p50-ae", "400p50-ae-lock"):
             with self.subTest(profile=profile):
-                invoke("configure", "uvc", profile, "pose", "192.168.123.99", "192.168.123.2", "0")
+                invoke("configure", "uvc", profile)
+                self.assertEqual(json.loads(invoke("settings"))["uvc_profile"], profile)
                 self.assertEqual(invoke("start"), f"1 start {profile}")
         invoke("configure", "uvc", "400p50-lock", "pose", "192.168.123.99", "192.168.123.2", "0")
         self.assertEqual(invoke("start"), "1 start 400p50-ae")
